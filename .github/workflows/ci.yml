@@ -1,0 +1,50 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on:
+      - runs-on=${{ github.run_id }}-${{ github.run_attempt }}-build/cpu=16/family=m8a.4xlarge+m7a.4xlarge/image=ubuntu24-full-x64/volume=160gb/extras=s3-cache/spot=false
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: runs-on/action@v2
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-lean
+      - uses: ./.github/actions/x86-package
+      - name: Restore build outputs
+        id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            .lake/build
+            .lake/packages/x86/.lake/build
+          key: linux-user-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ hashFiles('LinuxUser.lean', 'LinuxUser/**/*.lean', 'LinuxUserPrelude.lean', 'LinuxUserPrelude/**/*.lean') }}
+          restore-keys: |
+            linux-user-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+            linux-user-build-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build LinuxUser and LinuxUserPrelude and check diagnostics
+        run: lake --no-ansi build --iofail
+      - name: Check what LinuxUser, LinuxUserPrelude and the X86 package trust
+        run: lake env lean --run tools/check_trust.lean -replay -roots LinuxUser LinuxUserPrelude LinuxUserPrelude.Observable.Copy LinuxUserPrelude.Observable.KvmGuestMemory LinuxUserPrelude.Musl
+      - name: Require that Lake changed no tracked file
+        run: test -z "$(git status --porcelain)"
+      - name: Save build outputs
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            .lake/build
+            .lake/packages/x86/.lake/build
+          key: ${{ steps.cache.outputs.cache-primary-key }}

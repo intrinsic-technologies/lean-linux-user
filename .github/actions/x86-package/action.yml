@@ -1,0 +1,29 @@
+name: Fetch the pinned X86 package
+description: >
+  Checks out the commit of lake-manifest.json's x86 package in .lake/packages/x86, where Lake finds
+  it and fetches nothing. The job's token is sent only to its own repository, for one command.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        OWN: ${{ github.server_url }}/${{ github.repository }}
+      run: |
+        set -euo pipefail
+        read -r url rev < <(jq -r '.packages[] | select(.name == "x86") | "\(.url) \(.rev)"' lake-manifest.json)
+        dir=$PWD/.lake/packages/x86
+        if [[ ! -e "$dir/.git" ]]; then
+          git init -q "$dir"
+          git -C "$dir" remote add origin "$url"
+        fi
+        if [[ "$(git -C "$dir" rev-parse -q --verify HEAD || true)" != "$rev" ]]; then
+          if [[ "$url" == "$OWN" ]]; then
+            auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$url.extraheader"
+            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          fi
+          git -C "$dir" fetch -q --depth 1 origin "$rev"
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+        fi
+        test "$(git -C "$dir" rev-parse HEAD)" = "$rev"

@@ -1,0 +1,22 @@
+name = "linux-user"
+version = "0.1.0"
+
+defaultTargets = ["LinuxUser", "LinuxUserPrelude"]
+
+enableArtifactCache = true
+restoreAllArtifacts = true
+
+[[require]]
+name = "x86"
+git = "https://github.com/intrinsic-technologies/lean-x86"
+rev = "3f0a58e4d157fb94abdcda73b0acdf35d4295d87"
+
+[[lean_lib]]
+name = "LinuxUser"
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
+
+[[lean_lib]]
+name = "LinuxUserPrelude"
+roots = ["LinuxUserPrelude", "LinuxUserPrelude.Observable.Copy",
+  "LinuxUserPrelude.Observable.KvmGuestMemory", "LinuxUserPrelude.Musl"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
